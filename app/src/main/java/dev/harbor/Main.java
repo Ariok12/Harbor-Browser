@@ -57,7 +57,7 @@ public class Main extends HarborUI {
   if(!a.isEmpty()&&a.equals(b))return t;
   return null;
  }
- LinearLayout list;
+ ListView list;
  final View[] screens=new View[3];
  final LinearLayout[] destinations=new LinearLayout[3];
  int screen=-1;
@@ -110,9 +110,7 @@ public class Main extends HarborUI {
   shell.addView(lockOverlay,-1,-1);
   setContentView(shell);bars();
   for(SavedTabs.Entry e:SavedTabs.load(this)){
-   Tab st=new Tab();
-   st.home=false;st.pendingUrl=e.url;st.savedTitle=e.title;st.group=e.group;st.site=host(e.url);
-   tabs.add(st);
+   tabs.add(new Tab(e.url,e.title,e.group));
   }
   Tab fresh=new Tab();tabs.add(fresh);select(fresh);
   locked=AppLock.lockOnResume(this)&&AppLock.canAuthenticate(this);
@@ -347,7 +345,7 @@ public class Main extends HarborUI {
   if(screen!=0){show(0);return;}
   if(findBar!=null&&findBar.getVisibility()==View.VISIBLE){closeFind();return;}
   if(address.hasFocus()){blur();sync();}
-  else if(current.web.canGoBack())current.web.goBack();
+  else if(current.web!=null&&current.web.canGoBack())current.web.goBack();
   else if(!current.home)home();
   else if(tabs.size()>1)close(current);
   else finish();
@@ -435,6 +433,7 @@ public class Main extends HarborUI {
   sync();
  }
  void select(Tab t){
+  if(t.web==null)t.createWeb(false);
   compactToolbar(false);mediaDocked=false;
   if(current!=null&&current!=t)current.capturePreview();
   closeFind();
@@ -445,7 +444,7 @@ public class Main extends HarborUI {
   else{
    if(t.pendingUrl!=null){
     String target=t.pendingUrl;
-    t.pendingUrl=null;t.savedTitle=null;
+    t.requestedUrl=target;t.pendingUrl=null;
     t.site=host(target);
     t.web.getSettings().setSupportMultipleWindows(t.strong());
     t.web.loadUrl(target);
@@ -503,7 +502,7 @@ public class Main extends HarborUI {
  }
  void go(String url){
   if(!safe(url)){note("Only HTTPS pages are supported");return;}
-  current.requestedUrl=url;current.site=host(url);current.web.getSettings().setSupportMultipleWindows(current.strong());
+  current.requestedUrl=url;current.savedTitle=null;current.site=host(url);current.web.getSettings().setSupportMultipleWindows(current.strong());
   current.home=false;select(current);current.web.loadUrl(url);
  }
  boolean safe(String s){return s!=null&&s.startsWith("https://")&&Uri.parse(s).getHost()!=null;}
@@ -673,7 +672,7 @@ public class Main extends HarborUI {
    box(count,current.incognito?BLUE:LINE,15);count.setTextColor(current.incognito?INK:WHITE);
   }
   prev.setEnabled(!current.home||tabs.size()>1);
-  next.setEnabled(!current.home&&current.web.canGoForward());
+  next.setEnabled(!current.home&&current.web!=null&&current.web.canGoForward());
   prev.setAlpha(prev.isEnabled()?1f:0.4f);next.setAlpha(next.isEnabled()?1f:0.4f);
   int available=current.available();
   boolean yt=!YouTubeSources.videoId(current.tabUrl()).isEmpty();
@@ -684,7 +683,7 @@ public class Main extends HarborUI {
   mediaTool.setImageResource(current.home||floating?R.drawable.ic_search:R.drawable.ic_play);
   mediaTool.setColorFilter(!floating&&(yt||available>0)?MINT:WHITE);
   mediaTool.setContentDescription(current.home?"Search":floating?"Find in page":media.getContentDescription());
-  loading.setProgress(current.home||current.web.getProgress()==100?0:current.web.getProgress());
+  loading.setProgress(current.home||current.web==null||current.web.getProgress()==100?0:current.web.getProgress());
  }
  volatile boolean strict;
  volatile Set<String> exceptions=Collections.emptySet();
@@ -933,7 +932,7 @@ public class Main extends HarborUI {
   divider(general);
   toggle(general,"Larger page text","Increase web text size to 125%",settings.getBoolean("large",false),enabled->{
    settings.edit().putBoolean("large",enabled).apply();
-   for(Tab t:tabs)t.web.getSettings().setTextZoom(enabled?125:100);
+   for(Tab t:tabs)if(t.web!=null)t.web.getSettings().setTextZoom(enabled?125:100);
   });
   divider(general);
   LinearLayout tbRow=layout(false);general.addView(tbRow,-1,-2);tbRow.setMinimumHeight(dp(56));
@@ -1314,7 +1313,7 @@ public class Main extends HarborUI {
     Doh.load(getApplicationContext());
     applyDownloadLimits();
     boolean largeText=settings.getBoolean("large",false);
-    for(Tab t:tabs)t.web.getSettings().setTextZoom(largeText?125:100);
+    for(Tab t:tabs)if(t.web!=null)t.web.getSettings().setTextZoom(largeText?125:100);
     applyProtection();
     pages.removeView(screens[2]);
     screens[2]=settingsPage();
@@ -1525,8 +1524,7 @@ public class Main extends HarborUI {
      if(tabs.size()>=12){note("Tab limit reached");return;}
      ClosedTab c=closed.pollFirst();
      if(c==null)return;
-     Tab restored=new Tab();
-     restored.home=false;restored.pendingUrl=c.url;restored.savedTitle=c.title;restored.group=c.group;restored.site=host(c.url);
+     Tab restored=new Tab(c.url,c.title,c.group);
      tabs.add(Math.max(0,Math.min(c.index,tabs.size())),restored);
      persistTabs();sync();rebuild[0].run();
     }),-2,-2);
@@ -1581,7 +1579,7 @@ public class Main extends HarborUI {
   dialog.show();
  }
  class Tab {
-  final WebView web=new WebView(Main.this);
+  WebView web; // Restored tabs hold metadata only until selected.
   final java.util.concurrent.ConcurrentHashMap<String,String> found=new java.util.concurrent.ConcurrentHashMap<>();
   boolean home=true;
   String pendingUrl,savedTitle,requestedUrl,group="";
@@ -1589,12 +1587,14 @@ public class Main extends HarborUI {
   String tabUrl(){
    if(pendingUrl!=null)return pendingUrl;
    if(home)return "";
+   if(web==null)return requestedUrl==null?"":requestedUrl;
    String u=web.getUrl();
    return u!=null&&!u.isEmpty()?u:(requestedUrl==null?"":requestedUrl);
   }
   String tabTitle(){
    if(savedTitle!=null&&!savedTitle.isEmpty())return savedTitle;
    if(home)return "Harbor";
+   if(web==null)return host(tabUrl());
    String t=web.getTitle();
    return t!=null&&!t.isEmpty()?t:host(tabUrl());
   }
@@ -1733,10 +1733,15 @@ public class Main extends HarborUI {
   boolean disposed;
   void dispose(){
    if(disposed)return;
-   disposed=true;web.destroy();if(incognito)PrivateTabs.release();
+   disposed=true;if(web!=null)web.destroy();if(incognito)PrivateTabs.release();
+  }
+  Tab(String url,String title,String group){
+   home=false;pendingUrl=url;savedTitle=title;this.group=group;site=host(url);
   }
   Tab(){this(false);}
-  Tab(boolean isolated){
+  Tab(boolean isolated){createWeb(isolated);}
+  void createWeb(boolean isolated){
+   web=new WebView(Main.this);
    if(isolated){
     try{PrivateTabs.attach(web);incognito=true;}catch(RuntimeException e){web.destroy();throw e;}
    }
@@ -1773,8 +1778,9 @@ public class Main extends HarborUI {
     }
     public void onProgressChanged(WebView v,int n){if(current==Tab.this)sync();}
     public void onReceivedTitle(WebView v,String title){
-     if(home||incognito||isDestroyed()||!tabs.contains(Tab.this))return;
-     History.updateTitle(getApplicationContext(),v.getUrl(),title);
+     if(home||isDestroyed()||!tabs.contains(Tab.this))return;
+     if(title!=null&&!title.isEmpty())savedTitle=null;
+     if(!incognito)History.updateTitle(getApplicationContext(),v.getUrl(),title);
     }
    });
    web.setWebViewClient(new WebViewClient(){
@@ -1798,7 +1804,7 @@ public class Main extends HarborUI {
     public void onPageFinished(WebView v,String url){
      if(!tabs.contains(Tab.this)||isDestroyed()||home)return;
      String currentUrl=web.getUrl();
-     if(currentUrl!=null&&!currentUrl.isEmpty())requestedUrl=null;
+     if(currentUrl!=null&&!currentUrl.isEmpty()){requestedUrl=null;savedTitle=null;}
      site=host(currentUrl);applyPolicy();
      if(!incognito)History.record(getApplicationContext(),currentUrl,web.getTitle());
      persistTabs();
@@ -2067,7 +2073,7 @@ public class Main extends HarborUI {
   if(queueSearch!=null)queueSearch.setText("");
   updateFilters();
  }
- final Map<Transfer,DownloadRow> rows=new LinkedHashMap<>();
+ final DownloadAdapter downloads=new DownloadAdapter();
  void manageQueue(){
   new AlertDialog.Builder(this).setTitle("Manage all downloads")
    .setItems(new String[]{"Pause all","Resume paused","Retry failed","Clear saved history","Remove unfinished…"},(d,i)->{
@@ -2500,7 +2506,10 @@ public class Main extends HarborUI {
   refresh();
  }
  View downloadsPage(){
+  LinearLayout page=layout(true);
   LinearLayout body=layout(true);
+  body.setPadding(dp(18),dp(18),dp(18),0);
+  page.addView(body,-1,-2);
   LinearLayout title=layout(false);body.addView(title,-1,-2);
   TextView heading=bold("Downloads",27,WHITE);heading.setAccessibilityHeading(true);flex(title,heading);
   TextView manage=button("Manage all",false,this::manageQueue);box(manage,0,12);title.addView(manage);
@@ -2551,51 +2560,148 @@ public class Main extends HarborUI {
   emptyHelp=txt("",15,MUTE);emptyHelp.setGravity(Gravity.CENTER);emptyQueue.addView(emptyHelp,-1,-2);gap(emptyQueue,18);
   emptyAction=button("",false,()->{if(Transfer.jobs.isEmpty())show(0);else setCategory(0);});
   emptyQueue.addView(emptyAction,-1,-2);
-  list=layout(true);body.addView(list,-1,-2);
-  updateFilters();return scroll(body);
+  list=new ListView(this);
+  list.setItemsCanFocus(true);
+  list.setDivider(null);list.setSelector(new ColorDrawable(Color.TRANSPARENT));
+  list.setPadding(dp(18),0,dp(18),dp(18));list.setClipToPadding(false);
+  list.setAdapter(downloads);
+  fill(page,list);
+  updateFilters();return page;
+ }
+ static boolean isActiveTransfer(Transfer t){
+  String s=t.state;
+  return !s.equals("Saved")&&!s.startsWith("Paused")&&!s.startsWith("Failed")&&!s.equals("Saving")&&!t.pause
+   &&!s.equals("Queued")&&!s.equals("Connecting")&&!s.equals("Creating MP4")
+   &&!s.equals("Checking full video")&&!s.equals("Combining audio and video")&&!s.equals("Checking saved segments");
+ }
+ static long transferDone(Transfer t){
+  long done=t.done;
+  Transfer child=t.child;
+  if(child!=null)done+=child.done;
+  return done;
+ }
+ class DownloadAdapter extends BaseAdapter {
+  private List<Transfer> items=Collections.emptyList();
+  public int getCount(){return items.size();}
+  public Transfer getItem(int i){return items.get(i);}
+  public long getItemId(int i){return getItem(i).rowId;}
+  public boolean hasStableIds(){return true;}
+  public View getView(int i,View recycled,ViewGroup parent){
+   DownloadRow row=recycled==null?new DownloadRow():(DownloadRow)recycled.getTag();
+   row.bind(getItem(i));
+   return row.container;
+  }
+  void update(List<Transfer> shown){
+   if(!items.equals(shown)){
+    items=shown;
+    notifyDataSetChanged();
+    return;
+   }
+   // The header and detached scrap views are not download rows.
+   for(int i=0;i<list.getChildCount();i++){
+    Object tag=list.getChildAt(i).getTag();
+    if(tag instanceof DownloadRow)((DownloadRow)tag).render();
+   }
+  }
  }
  class DownloadRow {
-  final Transfer t;
-  final LinearLayout container,actions;
-  final TextView state,bytes;
+  Transfer t,moreDown,nameDown;
+  long bindGen,moreDownGen=-1,nameDownGen=-1;
+  final LinearLayout container,actions,panel;
+  final TextView state,bytes,name;
   final ImageView more;
   final DownloadsPreview preview;
   final DownloadsGraph graph;
   final ProgressBar bar;
   String previous="";
-  long speedSampleBytes=-1,speedSampleAt=0;
-  long speedBps=0;
-  DownloadRow(Transfer job){
-   t=job;container=layout(true);list.addView(container,-1,-2);
-   LinearLayout panel=card(container);gap(container,12);
+  boolean savedRendered;
+  long savedBytes,savedDuration;
+  Uri savedUri;
+  void cancelInput(View v){
+   v.cancelPendingInputEvents();
+   v.setPressed(false);
+  }
+  TextView rowButton(String label,boolean primary,java.util.function.Consumer<Transfer> action){
+   Transfer[] down=new Transfer[1];
+   long[] downGen={-1};
+   TextView btn=button(label,primary,()->{
+    final Transfer job=this.t;
+    final Transfer pressed=down[0];
+    final long gen=downGen[0];
+    down[0]=null;downGen[0]=-1;
+    if(job==null)return;
+    if(pressed!=null&&(pressed!=job||gen!=bindGen))return;
+    action.accept(job);
+   });
+   btn.setOnTouchListener((v,ev)->{
+    int a=ev.getActionMasked();
+    if(a==MotionEvent.ACTION_DOWN){down[0]=t;downGen[0]=bindGen;}
+    else if(a==MotionEvent.ACTION_CANCEL){down[0]=null;downGen[0]=-1;}
+    return false;
+   });
+   return btn;
+  }
+  DownloadRow(){
+   container=layout(true);container.setTag(this);
+   panel=card(container);gap(container,12);
    LinearLayout header=layout(false);panel.addView(header);
    TextView dims=txt("",12,BLUE);dims.setVisibility(View.GONE);
-   preview=new DownloadsPreview(Main.this,Links.category(t.name)==1,dims);
+   preview=new DownloadsPreview(Main.this,dims);
    header.addView(preview,dp(46),dp(46));gap(header,10);
-   TextView name=bold(t.name,16,WHITE);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+   name=bold("",16,WHITE);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
    LinearLayout identity=layout(true);flex(header,identity);
    identity.addView(name,-1,-2);identity.addView(dims);
+   name.setOnTouchListener((v,ev)->{
+    int a=ev.getActionMasked();
+    if(a==MotionEvent.ACTION_DOWN){nameDown=t;nameDownGen=bindGen;}
+    else if(a==MotionEvent.ACTION_CANCEL){nameDown=null;nameDownGen=-1;}
+    return false;
+   });
    name.setOnLongClickListener(v->{
-    if(!t.state.equals("Queued")){showDetails(t);return true;}
+    final Transfer job=this.t;
+    final Transfer pressed=nameDown;
+    final long gen=nameDownGen;
+    nameDown=null;nameDownGen=-1;
+    if(job==null)return false;
+    if(pressed!=null&&(pressed!=job||gen!=bindGen))return false;
+    if(!job.state.equals("Queued")){showDetails(job);return true;}
     if(order!=0){note("Choose Queue order to rearrange waiting files");return true;}
-    return v.startDragAndDrop(ClipData.newPlainText("Queue",""),new View.DragShadowBuilder(v),t,0);
+    return v.startDragAndDrop(ClipData.newPlainText("Queue",""),new View.DragShadowBuilder(v),job,0);
    });
    container.setOnDragListener((v,e)->{
     Object drag=e.getLocalState();
-    if(!(drag instanceof Transfer)||drag==t)return false;
+    if(!(drag instanceof Transfer))return false;
     switch(e.getAction()){
-     case DragEvent.ACTION_DRAG_STARTED:return t.state.equals("Queued")&&order==0;
-     case DragEvent.ACTION_DRAG_ENTERED:panel.setAlpha(.62f);break;
+     case DragEvent.ACTION_DRAG_STARTED:return order==0;
+     case DragEvent.ACTION_DRAG_ENTERED:
+      if(t!=null&&drag!=t&&t.state.equals("Queued")&&order==0)panel.setAlpha(.62f);
+      break;
      case DragEvent.ACTION_DROP:
       panel.setAlpha(1);
+      if(t==null||drag==t||!t.state.equals("Queued")||order!=0)return false;
       if(!Transfer.moveBefore((Transfer)drag,t))note("This file is no longer waiting");
       refresh();break;
      case DragEvent.ACTION_DRAG_EXITED:case DragEvent.ACTION_DRAG_ENDED:panel.setAlpha(1);break;
     }
     return true;
    });
-   more=icon(R.drawable.ic_more,MUTE);more.setContentDescription("More options for "+t.name);
-   pad(more,12,12);box(more,0,16);tap(more,()->showRowMenu(more,t));
+   more=icon(R.drawable.ic_more,MUTE);
+   pad(more,12,12);box(more,0,16);
+   more.setOnTouchListener((v,ev)->{
+    int a=ev.getActionMasked();
+    if(a==MotionEvent.ACTION_DOWN){moreDown=t;moreDownGen=bindGen;}
+    else if(a==MotionEvent.ACTION_CANCEL){moreDown=null;moreDownGen=-1;}
+    return false;
+   });
+   tap(more,()->{
+    final Transfer job=this.t;
+    final Transfer pressed=moreDown;
+    final long gen=moreDownGen;
+    moreDown=null;moreDownGen=-1;
+    if(job==null)return;
+    if(pressed!=null&&(pressed!=job||gen!=bindGen))return;
+    showRowMenu(more,job);
+   });
    header.addView(more,dp(48),dp(48));
    gap(panel,12);
    LinearLayout status=layout(false);panel.addView(status,-1,-2);
@@ -2607,12 +2713,26 @@ public class Main extends HarborUI {
    panel.addView(bar,-1,dp(20));bytes=txt("",13,MUTE);panel.addView(bytes);
    gap(panel,12);actions=layout(false);panel.addView(actions,-1,-2);
   }
+  void bind(Transfer job){
+   if(t!=job){
+    t=job;bindGen++;savedRendered=false;
+    cancelInput(more);cancelInput(name);
+    for(int i=0;i<actions.getChildCount();i++)cancelInput(actions.getChildAt(i));
+    panel.setAlpha(1);name.setText(job.name);
+    more.setContentDescription("More options for "+job.name);
+    preview.reset(Main.this,Links.category(job.name)==1);
+    if(isActiveTransfer(job))graph.setSamples(job.speedHistory());
+    else graph.reset();
+   }
+   render();
+  }
   void render(){
    String s=t.state;
    boolean saved=s.equals("Saved"),paused=s.startsWith("Paused"),failed=s.startsWith("Failed"),saving=s.equals("Saving");
-   long done=t.done,total=t.total;
-   Transfer child=t.child;
-   if(child!=null)done+=child.done;
+   long done=transferDone(t),total=t.total;
+   if(savedRendered&&saved&&savedBytes==done&&savedDuration==t.measuredMs&&Objects.equals(savedUri,t.result))return;
+   savedRendered=saved;
+   if(saved){savedBytes=done;savedDuration=t.measuredMs;savedUri=t.result;}
    int pct=total>0?(int)Math.min(100,100d*done/total):0;
    String display=saved?"Saved":t.pause&&!paused&&!saving?"Pausing…":s;
    if(saved&&(Links.category(t.name)==1||Links.category(t.name)==5))preview.saved(t.result);
@@ -2627,37 +2747,31 @@ public class Main extends HarborUI {
    bar.setVisibility(saved?View.GONE:View.VISIBLE);
    bar.setIndeterminate(!saved&&!paused&&!failed&&total<=0);
    bar.setProgress(saved?100:pct);
-   boolean active=!saved&&!paused&&!failed&&!saving&&!t.pause&&!s.equals("Queued")&&!s.equals("Connecting")&&!s.equals("Creating MP4")&&!s.equals("Checking full video")&&!s.equals("Combining audio and video")&&!s.equals("Checking saved segments");
+   boolean active=isActiveTransfer(t);
    String speedText="";
-   long now=SystemClock.elapsedRealtime();
    if(active){
-    if(speedSampleBytes<0||done<speedSampleBytes){
-     speedSampleBytes=done;speedSampleAt=now;speedBps=0;
-    }else if(now-speedSampleAt>=450){
-     long instant=(long)((done-speedSampleBytes)*1000.0/(now-speedSampleAt));
-     speedBps=speedBps==0?instant:(speedBps*2+instant)/3;
-     graph.sample(instant);
-     t.recordSpeed(done,now);
-     speedSampleBytes=done;speedSampleAt=now;
-    }
+    graph.setSamples(t.speedHistory());
+    long speedBps=t.lastSpeedBps;
     if(speedBps>0){
      String eta=total>done?DownloadPrefs.etaText(total-done,speedBps):"";
      speedText="  ·  "+Formatter.formatFileSize(Main.this,speedBps)+"/s"+(eta.isEmpty()?"":"  ·  "+eta);
     }
    }else{
-    speedSampleBytes=-1;speedSampleAt=0;speedBps=0;graph.reset();
+    graph.reset();
    }
    setIfChanged(bytes,Formatter.formatFileSize(Main.this,done)+(!saved&&total>0?" of "+Formatter.formatFileSize(Main.this,total)+"  ·  "+pct+"%":"")+speedText);
    String actionKey=saved?"saved":failed?"failed":paused?"paused":saving?"saving":t.pause?"pausing":"running";
    if(previous.equals(actionKey))return;
+   // Reuse buttons for equal action sets. Resolve the bound transfer at click
+   // time, then keep that identity through any asynchronous confirmation.
    previous=actionKey;actions.removeAllViews();
-   if(saved)flex(actions,button("Open",true,()->{
+   if(saved)flex(actions,rowButton("Open",true,t->{
     suppressNextLock=true;
     if(HarborPlayer.supports(t)){HarborPlayer.open(Main.this,t);return;}
     try{startActivity(new Intent(Intent.ACTION_VIEW,t.result).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
     catch(Exception e){note("Open in your Files app");}
    }));
-   else if(failed||paused)flex(actions,button(paused?"Resume":"Retry",true,()->{
+   else if(failed||paused)flex(actions,rowButton(paused?"Resume":"Retry",true,t->{
     if(failed&&t.isYouTubeExpired()){
      new AlertDialog.Builder(Main.this).setTitle("Link may be expired")
       .setMessage("This YouTube link looks expired or refused. Find a fresh link for the same video, or retry anyway.")
@@ -2670,28 +2784,27 @@ public class Main extends HarborUI {
     }
     t.start();if(queueTab==3)queueTab=1;updateFilters();
    }));
-   else if(!saving&&!t.pause)flex(actions,button("Pause",true,()->{t.stop(false);refresh();}));
+   else if(!saving&&!t.pause)flex(actions,rowButton("Pause",true,t->{t.stop(false);refresh();}));
    if(!saving){
     if(actions.getChildCount()>0)gap(actions,10);
-    flex(actions,button(saved?"Dismiss":"Cancel",false,()->{t.stop(true);refresh();}));
+    flex(actions,rowButton(saved?"Dismiss":"Cancel",false,t->{t.stop(true);refresh();}));
    }
   }
  }
  void refresh(){
   if(list==null)return;
   List<Transfer> jobs=new ArrayList<>(Transfer.jobs);
-  Set<Transfer> present=new HashSet<>(jobs);
-  for(Transfer t:new ArrayList<>(rows.keySet()))if(!present.contains(t))list.removeView(rows.remove(t).container);
+  long now=SystemClock.elapsedRealtime();
   int waiting=0;
   List<Transfer> shown=new ArrayList<>();
   for(Transfer t:jobs){
+   if(isActiveTransfer(t))t.recordSpeed(transferDone(t),now);
    int status=t.result!=null?2:t.state.startsWith("Failed")?3:1;
-   DownloadRow row=rows.computeIfAbsent(t,DownloadRow::new);
    boolean visible=(queueTab==0||queueTab==status)&&(category==0||category==Links.category(t.name))
     &&(searchText.isEmpty()||t.name.toLowerCase(Locale.ROOT).contains(searchText));
    if(visible){
     shown.add(t);if(t.state.equals("Queued"))waiting++;
-   }else if(row.container.getParent()==list)list.removeView(row.container);
+   }
   }
   if(order==0&&waiting>1){
    // New jobs are inserted at the front of history, but workers run in FIFO order.
@@ -2712,14 +2825,7 @@ public class Main extends HarborUI {
    for(Transfer t:shown)sizes.put(t,Math.max(t.total,t.done));
    shown.sort((a,b)->Long.compare(sizes.get(b),sizes.get(a)));
   }
-  for(int i=0;i<shown.size();i++){
-   DownloadRow row=rows.get(shown.get(i));
-   if(list.getChildAt(i)!=row.container){
-    if(row.container.getParent()==list)list.removeView(row.container);
-    list.addView(row.container,i,new LinearLayout.LayoutParams(-1,-2));
-   }
-   row.render();
-  }
+  downloads.update(shown);
   boolean first=jobs.isEmpty();
   emptyQueue.setVisibility(shown.isEmpty()?View.VISIBLE:View.GONE);
   summary.setVisibility(first?View.GONE:View.VISIBLE);

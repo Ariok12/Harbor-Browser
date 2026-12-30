@@ -26,6 +26,8 @@ final class Transfer {
  static final long MULTI_THRESHOLD=2L*1024*1024;
  static final int IO_BUFFER=262144;
  static final List<Transfer> jobs=new CopyOnWriteArrayList<>();
+ private static final java.util.concurrent.atomic.AtomicLong nextRowId = new java.util.concurrent.atomic.AtomicLong();
+ final long rowId = nextRowId.incrementAndGet();
  static boolean loaded;
  final Context app;
  volatile Playback playback;

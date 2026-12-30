@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.*;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
+import android.util.LruCache;
 import android.util.Size;
 import android.view.View;
 import android.widget.*;
@@ -13,58 +14,125 @@ import java.util.concurrent.Executor;
 
 /** Only decode saved media that has actually appeared on screen. */
 final class DownloadsPreview extends ImageView {
- private static final Executor worker=Executors.newSingleThreadExecutor();
+ private static final int CACHE_BYTES=4*1024*1024;
+ private static final class Cached {
+  final Bitmap bitmap;
+  final String label;
+  Cached(Bitmap bitmap,String label){
+   this.bitmap=bitmap;
+   this.label=label;
+  }
+ }
+ private static final LruCache<String,Cached> cache=new LruCache<String,Cached>(CACHE_BYTES){
+  @Override protected int sizeOf(String key,Cached value){
+   return value.bitmap.getByteCount();
+  }
+ };
+ private static final Executor worker=Executors.newFixedThreadPool(2,r->{
+  Thread t=new Thread(r,"harbor-preview");
+  t.setDaemon(true);
+  return t;
+ });
  private final WeakReference<DownloadsPreview> self=new WeakReference<>(this);
  private final TextView dimensions;
- private final boolean video;
- private Uri uri;
- private boolean requested;
- DownloadsPreview(Main app,boolean video,TextView dimensions){
+ private volatile boolean video;
+ private volatile Uri uri;
+ private volatile boolean requested;
+ private volatile int generation;
+ DownloadsPreview(Main app,TextView dimensions){
   super(app);
-  this.video=video;this.dimensions=dimensions;
-  setImageResource(video?R.drawable.ic_play:R.drawable.ic_file);
+  this.dimensions=dimensions;
+ }
+ void reset(Main app,boolean video){
+  generation++;
+  this.video=video;uri=null;requested=false;
+  dimensions.setText("");dimensions.setVisibility(GONE);
+  setScaleType(ScaleType.FIT_CENTER);
   setColorFilter(app.BLUE);app.pad(this,11,11);app.box(this,app.LINE,12);
+  setImageResource(video?R.drawable.ic_play:R.drawable.ic_file);
   setClipToOutline(true);
+ }
+ private static String cacheKey(Uri uri,int edge){
+  return uri.toString()+":"+edge;
+ }
+ private void apply(Cached hit){
+  apply(hit.bitmap,hit.label);
+ }
+ private void apply(Bitmap image,String text){
+  if(image!=null){
+   clearColorFilter();setPadding(0,0,0,0);
+   setScaleType(ScaleType.CENTER_CROP);setImageBitmap(image);
+  }
+  if(text!=null&&!text.isEmpty()){dimensions.setText(text);dimensions.setVisibility(VISIBLE);}
  }
  void saved(Uri result){
   if(result!=null&&uri==null&&"content".equals(result.getScheme())){
-   uri=result;invalidate();
+   uri=result;
+   if(getWidth()>=1){
+    Cached hit=cache.get(cacheKey(result,Math.min(192,getWidth())));
+    if(hit!=null){requested=true;apply(hit);return;}
+   }
+   invalidate();
   }
+ }
+ @Override protected void onAttachedToWindow(){
+  super.onAttachedToWindow();
+  if(uri!=null&&!requested)invalidate();
  }
  @Override protected void onDraw(Canvas c){
-  super.onDraw(c);
-  if(uri==null||requested||!isShown()||getWidth()<1)return;
-  requested=true;
-  Context app=getContext().getApplicationContext();
-  WeakReference<DownloadsPreview> target=self;
-  Uri source=uri;boolean movie=video;
-  int edge=Math.min(192,getWidth());
-  worker.execute(()->decode(app,target,source,movie,edge));
- }
- private static void decode(Context app,WeakReference<DownloadsPreview> target,Uri uri,boolean video,int edge){
-  if(target.get()==null)return;
-  Bitmap frame=null;String metadata="";
-  if(video){
-   try(MediaMetadataRetriever media=new MediaMetadataRetriever()){
-    media.setDataSource(app,uri);
-    int width=Integer.parseInt(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
-    int height=Integer.parseInt(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
-    if(width>0&&height>0)metadata=width+" × "+height;
-    frame=media.getScaledFrameAtTime(1000000,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,edge,edge);
-   }catch(Exception ignored){}
-  }
-  if(frame==null)try{frame=app.getContentResolver().loadThumbnail(uri,new Size(edge,edge),null);}
-  catch(Exception ignored){}
-  DownloadsPreview view=target.get();
-  if(view==null)return;
-  final Bitmap image=frame;final String text=metadata;
-  view.post(()->{
-   if(!view.isAttachedToWindow())return;
-   if(image!=null){
-    view.clearColorFilter();view.setPadding(0,0,0,0);
-    view.setScaleType(ScaleType.CENTER_CROP);view.setImageBitmap(image);
+  Uri source=uri;
+  if(source!=null&&!requested&&isShown()&&getWidth()>=1){
+   int edge=Math.min(192,getWidth());
+   String key=cacheKey(source,edge);
+   Cached hit=cache.get(key);
+   if(hit!=null){
+    requested=true;
+    apply(hit);
+   }else{
+    requested=true;
+    Context app=getContext().getApplicationContext();
+    WeakReference<DownloadsPreview> target=self;
+    boolean movie=video;
+    int gen=generation;
+    worker.execute(()->decode(app,target,source,movie,edge,gen,key));
    }
-   if(!text.isEmpty()){view.dimensions.setText(text);view.dimensions.setVisibility(VISIBLE);}
+  }
+  super.onDraw(c);
+ }
+ private static void decode(Context app,WeakReference<DownloadsPreview> target,Uri uri,boolean video,int edge,int gen,String key){
+  DownloadsPreview v=target.get();
+  if(v==null||v.generation!=gen||!uri.equals(v.uri))return;
+  Cached cached=cache.get(key);
+  Bitmap frame=cached!=null?cached.bitmap:null;
+  String metadata=cached!=null?cached.label:"";
+  boolean decoded=false;
+  if(frame==null){
+   if(video){
+    try(MediaMetadataRetriever media=new MediaMetadataRetriever()){
+     media.setDataSource(app,uri);
+     String wStr=media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+     String hStr=media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+     if(wStr!=null&&hStr!=null)try{
+      int width=Integer.parseInt(wStr);
+      int height=Integer.parseInt(hStr);
+      if(width>0&&height>0)metadata=width+" × "+height;
+     }catch(NumberFormatException ignored){}
+     frame=media.getScaledFrameAtTime(1000000,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,edge,edge);
+    }catch(Exception ignored){}
+   }
+   if(frame==null)try{frame=app.getContentResolver().loadThumbnail(uri,new Size(edge,edge),null);}
+   catch(Exception ignored){}
+   decoded=frame!=null;
+  }
+  if(decoded)cache.put(key,new Cached(frame,metadata));
+  v=target.get();
+  if(v==null||v.generation!=gen||!uri.equals(v.uri))return;
+  final Bitmap image=frame;final String text=metadata;
+  v.post(()->{
+   DownloadsPreview view=target.get();
+   if(view==null||view.generation!=gen||!uri.equals(view.uri))return;
+   if(!view.isAttachedToWindow()){view.requested=false;return;}
+   view.apply(image,text);
   });
  }
 }

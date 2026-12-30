@@ -10,6 +10,9 @@ import java.util.concurrent.atomic.AtomicReference;
 /** For a disposable emulator only. Uses a synthetic document, never a user's page. */
 public class Smoke extends Recovery {
  Main a;
+ static boolean harborPackage(CharSequence name){
+  return "dev.harbor".equals(String.valueOf(name))||"dev.harbor.testbuild".equals(String.valueOf(name));
+ }
 
  void ui(Runnable task){
   AtomicReference<Throwable> failure=new AtomicReference<>();
@@ -24,6 +27,7 @@ public class Smoke extends Recovery {
   return result.get();
  }
  public void onStart(){
+  if("reuse".equals(phase)){ReuseTest.run(this);return;}
   if("extras".equals(phase)){ExtrasTest.run(this);return;}
   if("ytProbe".equals(phase)){ExtrasTest.runYtProbe(this);return;}
   if("batchCheck".equals(phase)){ExtrasTest.runBatchCheck(this);return;}
@@ -303,8 +307,10 @@ public class Smoke extends Recovery {
        check(rejected&&"https://harbor.invalid/new-watch".equals(t.pageUrl),"bad pageUrl rejected");
        a.batchAction(0);
        check(t.state.equals("Paused")&&other.state.equals("Paused"),"pause all");
-       Main.DownloadRow row=a.rows.get(t);
-       check(row!=null,"download row");
+       int index=0;
+       while(index<a.downloads.getCount()&&a.downloads.getItem(index)!=t)index++;
+       check(index<a.downloads.getCount(),"download row");
+       Main.DownloadRow row=(Main.DownloadRow)a.downloads.getView(index,null,a.list).getTag();
        android.widget.PopupMenu menu=new android.widget.PopupMenu(a,row.more);
        a.populateRowMenu(menu.getMenu(),t);
        java.util.Set<String> titles=new java.util.HashSet<>();

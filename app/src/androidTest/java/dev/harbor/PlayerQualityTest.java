@@ -22,7 +22,7 @@ final class PlayerQualityTest {
  static AccessibilityNodeInfo find(UiAutomation ui,String label)throws Exception{
   for(int i=0;i<45;i++){
    AccessibilityNodeInfo root=ui.getRootInActiveWindow();
-   if(root!=null&&"dev.harbor".contentEquals(String.valueOf(root.getPackageName()))){
+   if(root!=null&&Smoke.harborPackage(root.getPackageName())){
     for(AccessibilityNodeInfo n:root.findAccessibilityNodeInfosByText(label))
      if(label.equalsIgnoreCase(String.valueOf(n.getText())))return n;
    }

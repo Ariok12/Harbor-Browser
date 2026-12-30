@@ -13,7 +13,7 @@ import static dev.harbor.PlayerQualityTest.find;
 /** Emulator only. Exercise the paste dialog without touching the clipboard or a real URL. */
 final class PasteTest {
  private static AccessibilityNodeInfo field(AccessibilityNodeInfo n){
-  if(n==null||!"dev.harbor".equals(String.valueOf(n.getPackageName())))return null;
+  if(n==null||!Smoke.harborPackage(n.getPackageName()))return null;
   if(n.isEditable()&&"Paste a YouTube link".equals(String.valueOf(n.getHintText())))return n;
   for(int i=0;i<n.getChildCount();i++){
    AccessibilityNodeInfo child=field(n.getChild(i));
@@ -84,20 +84,20 @@ final class PasteTest {
   Transfer.jobs.addAll(fixture);
   try{
    a.queueSearch.setText("DEMO-");
-   check(a.list.getChildCount()==3,"filename search");
+   check(a.downloads.getCount()==3,"filename search");
    a.queueTabs.get(1).performClick();
-   check(a.list.getChildCount()==1&&a.list.getChildAt(0)==a.rows.get(paused).container,"active filter");
-   check(a.rows.get(paused).state.getText().toString().contains("Wi-Fi"),"Wi-Fi hold");
+   check(a.downloads.getCount()==1&&a.downloads.getItem(0)==paused,"active filter");
+   check(((Main.DownloadRow)a.downloads.getView(0,null,a.list).getTag()).state.getText().toString().contains("Wi-Fi"),"Wi-Fi hold");
    a.queueTabs.get(2).performClick();
-   check(a.list.getChildCount()==1&&a.list.getChildAt(0)==a.rows.get(saved).container,"completed filter");
+   check(a.downloads.getCount()==1&&a.downloads.getItem(0)==saved,"completed filter");
    a.queueTabs.get(3).performClick();
-   check(a.list.getChildCount()==1&&a.list.getChildAt(0)==a.rows.get(failed).container,"failed filter");
+   check(a.downloads.getCount()==1&&a.downloads.getItem(0)==failed,"failed filter");
    a.category=1;a.updateFilters();
-   check(a.list.getChildCount()==0&&a.emptyQueue.getVisibility()==android.view.View.VISIBLE,"combined filters");
+   check(a.downloads.getCount()==0&&a.emptyQueue.getVisibility()==android.view.View.VISIBLE,"combined filters");
    a.category=0;a.queueTab=0;a.order=1;a.updateFilters();
-   check(a.list.getChildAt(0)==a.rows.get(paused).container,"name order");
+   check(a.downloads.getItem(0)==paused,"name order");
    a.order=2;a.updateFilters();
-   check(a.list.getChildAt(0)==a.rows.get(failed).container,"size order");
+   check(a.downloads.getItem(0)==failed,"size order");
   }finally{
    Transfer.jobs.removeAll(fixture);a.order=0;a.setCategory(0);
   }

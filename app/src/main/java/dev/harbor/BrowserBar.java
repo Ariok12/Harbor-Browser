@@ -18,7 +18,11 @@ final class BrowserBar extends LinearLayout {
   super(app);a=app;
   setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);a.pad(this,4,4);
   a.prev=a.tool(this,R.drawable.ic_back,"Back",a::back);
-  a.next=a.tool(this,R.drawable.ic_next,"Forward",()->a.current.web.goForward());
+  a.prev.setTooltipText("Back");
+  a.next=a.tool(this,R.drawable.ic_next,"Forward",()->{
+   if(!a.current.home&&a.current.web!=null&&a.current.web.canGoForward())a.current.web.goForward();
+  });
+  a.next.setTooltipText("Forward");
   for(int i=0;i<3;i++){
    int slot=i;
    int id=a.settings.getInt("browser.tool."+i,i);
@@ -46,7 +50,7 @@ final class BrowserBar extends LinearLayout {
    case 2:a.showHistory();break;
    case 3:a.tabMenu();break;
    case 4:a.addPrivate();break;
-   case 5:if(a.current.home)a.focusSearch();else a.current.web.reload();break;
+   case 5:if(a.current.home)a.focusSearch();else if(a.current.web!=null)a.current.web.reload();break;
    case 6:a.privacy();break;
    case 7:a.openFind();break;
   }
@@ -96,11 +100,11 @@ final class BrowserBar extends LinearLayout {
    float dx=e.getX()-downX;
    if(Math.abs(dx)>=a.dp(60)&&Math.abs(dx)>2*Math.abs(e.getY()-downY)){
     if(dx>0){
-     if(a.current.web.canGoBack())a.current.web.goBack();
+     if(a.current.web!=null&&a.current.web.canGoBack())a.current.web.goBack();
      else if(!a.current.home)a.back();
      else a.note("No previous page");
     }
-    else if(dx<0&&a.current.web.canGoForward())a.current.web.goForward();
+    else if(dx<0&&a.current.web!=null&&a.current.web.canGoForward())a.current.web.goForward();
     else a.note("No next page");
    }
    swiping=false;

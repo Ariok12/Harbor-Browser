@@ -15,6 +15,23 @@ public class Check {
   check(Rules.type("https://site/x.mpd").equals("Stream"));
   check(Rules.type("https://site/x.ts").equals("Stream"));
   check(Rules.type("https://site/x?x=.mp3").isEmpty());
+  for(String row:new String[]{"HLS m3u8","Video mp4 m4v mov webm mkv ogv","Stream m3u mpd ism m4s ts","Audio mp3 weba wav aac ogg oga m4a opus flac"}){
+   String[] parts=row.split(" ");
+   for(int i=1;i<parts.length;i++){
+    String url="https://site.invalid/file."+parts[i].toUpperCase(java.util.Locale.ROOT);
+    for(String suffix:new String[]{"","?q=.mp4#end","#x=.ts?x=.mp3"})check(Rules.type(url+suffix).equals(parts[0]));
+   }
+  }
+  for(String path:new String[]{"","abc",".ts/part","video.mp4x","abc#m.MP4","a.ts.zip","?demo.MP4"})check(Rules.type(path).isEmpty());
+  check(Rules.type(null).isEmpty());
+  check(Rules.type("").isEmpty());
+  check(Rules.type("blob:https://example.org/clip.mp4").isEmpty());
+  check(Rules.type("data:text/plain,hello.mp4").isEmpty());
+  check(Rules.type("https://example.mov").isEmpty());
+  check(Rules.type("https://example.mov?a=1").isEmpty());
+  check(Rules.type("https://example.mov/clip.mov").equals("Video"));
+  check(Rules.type("clip.mp4").equals("Video"));
+  check(Rules.type("https://cdn.example.org/a.M3U8?sig=abc#top").equals("HLS"));
   try(InputStream in=Files.newInputStream(Path.of(args[1]))){Feed.pro=Feed.parse(in);}
   String extra=Feed.pro.stream().filter(h->!Rules.block(h)).findFirst().orElseThrow();
   check(Rules.block("sub."+extra,true)&&!Rules.block("sub."+extra,false));

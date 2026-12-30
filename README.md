@@ -1,6 +1,6 @@
 # Harbor Browser
 
-**Version:** `1.0.3` (`versionCode 38`) · **Package:** `dev.harbor` · **License:** [GPL-3.0](LICENSE)
+**Version:** `1.0.4` (`versionCode 39`) · **Package:** `dev.harbor` · **License:** [GPL-3.0](LICENSE)
 
 Harbor Browser is a privacy-focused Android browser with built-in ad and tracker blocking, encrypted DNS over HTTPS, a resilient multi-connection download manager, standard HLS `AES-128` stream support, offline `yt-dlp` YouTube media discovery, a gesture-driven local video player, and optional biometric/device-credential locking.
 
@@ -10,8 +10,8 @@ Harbor Browser is a privacy-focused Android browser with built-in ad and tracker
 
 | APK | Architectures | Approx. Size | Best For |
 |---|---|---:|---|
-| **`Harbor-1.0.3-arm64-v8a-release-unsigned.apk`** | `arm64-v8a` | `23.9 MB` | Most modern Android phones & tablets (smaller download) |
-| **`Harbor-1.0.3-universal-release-unsigned.apk`** | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` | `63.6 MB` | Any Android device or emulator if you're unsure of your CPU architecture |
+| **`Harbor-1.0.4-arm64-v8a-release-unsigned.apk`** | `arm64-v8a` | `23.9 MB` | Most modern Android phones & tablets (smaller download) |
+| **`Harbor-1.0.4-universal-release-unsigned.apk`** | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` | `63.6 MB` | Any Android device or emulator if you're unsure of your CPU architecture |
 
 > **Note:** Prebuilt GitHub Release APKs are **unsigned** (`minifyEnabled false`). Android requires signing an APK before installation — sign it locally with `apksigner`, or build directly from source with the `HARBOR_*` signing environment variables below.
 

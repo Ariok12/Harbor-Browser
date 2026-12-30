@@ -46,11 +46,33 @@ final class Rules {
   return false;
  }
  static String type(String url){
-  String path=url.split("[?#]",2)[0].toLowerCase(Locale.ROOT);
-  if(path.endsWith(".m3u8"))return "HLS";
-  if(path.matches(".*\\.(m3u|mpd|ism|m4s|ts)"))return "Stream";
-  if(path.matches(".*\\.(mp4|m4v|mov|webm|mkv|ogv)"))return "Video";
-  if(path.matches(".*\\.(mp3|weba|wav|aac|ogg|oga|m4a|opus|flac)"))return "Audio";
+  if(url==null||url.isEmpty())return "";
+  if(url.regionMatches(true,0,"blob:",0,5)||url.regionMatches(true,0,"data:",0,5))return "";
+  int schemeEnd=-1;
+  int end=url.length();
+  for(int i=0;i<end;i++){
+   char c=url.charAt(i);
+   if(c=='?'||c=='#'){end=i;break;}
+   if(schemeEnd<0&&c==':'&&i+2<end&&url.charAt(i+1)=='/'&&url.charAt(i+2)=='/')schemeEnd=i;
+  }
+  int dot=url.lastIndexOf('.',end-1);
+  if(dot<0||dot>=end-1)return "";
+  if(schemeEnd>=0){
+   int pathStart=url.indexOf('/',schemeEnd+3);
+   if(pathStart<0||pathStart>=end||dot<pathStart)return "";
+  }
+  int start=dot+1,len=end-start;
+  if(len==4){
+   if(url.regionMatches(true,start,"m3u8",0,4))return "HLS";
+   if(url.regionMatches(true,start,"webm",0,4))return "Video";
+   if(url.regionMatches(true,start,"weba",0,4)||url.regionMatches(true,start,"opus",0,4)||url.regionMatches(true,start,"flac",0,4))return "Audio";
+  }else if(len==3){
+   if(url.regionMatches(true,start,"m3u",0,3)||url.regionMatches(true,start,"mpd",0,3)||url.regionMatches(true,start,"ism",0,3)||url.regionMatches(true,start,"m4s",0,3))return "Stream";
+   if(url.regionMatches(true,start,"mp4",0,3)||url.regionMatches(true,start,"m4v",0,3)||url.regionMatches(true,start,"mov",0,3)||url.regionMatches(true,start,"mkv",0,3)||url.regionMatches(true,start,"ogv",0,3))return "Video";
+   if(url.regionMatches(true,start,"mp3",0,3)||url.regionMatches(true,start,"wav",0,3)||url.regionMatches(true,start,"aac",0,3)||url.regionMatches(true,start,"ogg",0,3)||url.regionMatches(true,start,"oga",0,3)||url.regionMatches(true,start,"m4a",0,3))return "Audio";
+  }else if(len==2){
+   if(url.regionMatches(true,start,"ts",0,2))return "Stream";
+  }
   return "";
  }
 }
