@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+ <application android:theme="@style/Harbor" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false" android:label="${appLabel}" android:icon="@drawable/mark">
+ <service android:name=".Updates" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+ <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync"/>
+ <receiver android:name=".ResumeAfterBoot" android:exported="false">
+  <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+ </receiver>
+ <service android:name=".Schedule" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+ <activity android:name=".HarborPlayer" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"/>
+ <activity android:name=".Main" android:launchMode="singleTask" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden">
+ <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+ <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
+ </activity>
+ </application>
+</manifest>

@@ -1,0 +1,68 @@
+plugins { id "com.android.application" version "9.2.1" }
+def harborKeystore = System.getenv("HARBOR_KEYSTORE")
+def harborStorePassword = System.getenv("HARBOR_STORE_PASSWORD")
+def harborKeyAlias = System.getenv("HARBOR_KEY_ALIAS")
+def harborKeyPassword = System.getenv("HARBOR_KEY_PASSWORD")
+def harborSigningVars = [harborKeystore, harborStorePassword, harborKeyAlias, harborKeyPassword]
+def anySigningSet = harborSigningVars.any { it != null && !it.trim().isEmpty() }
+def allSigningSet = harborSigningVars.every { it != null && !it.trim().isEmpty() }
+if (anySigningSet && !allSigningSet) {
+ throw new GradleException("Incomplete release signing configuration: set all of HARBOR_KEYSTORE, HARBOR_STORE_PASSWORD, HARBOR_KEY_ALIAS, and HARBOR_KEY_PASSWORD, or unset all four.")
+}
+def harborKeystoreFile = null
+if (allSigningSet) {
+ harborKeystoreFile = file(harborKeystore)
+ if (!harborKeystoreFile.isFile()) {
+  throw new GradleException("HARBOR_KEYSTORE does not point to an existing file.")
+ }
+}
+android {
+ namespace "dev.harbor"
+ compileSdk 36
+ packaging { jniLibs { useLegacyPackaging = true } }
+ signingConfigs {
+  if (allSigningSet) {
+   release {
+    storeFile harborKeystoreFile
+    storePassword harborStorePassword
+    keyAlias harborKeyAlias
+    keyPassword harborKeyPassword
+   }
+  }
+ }
+ defaultConfig {
+  applicationId "dev.harbor"
+  manifestPlaceholders = [appLabel: "Harbor"]
+  if (project.hasProperty("harborSideBySide")) {
+   applicationIdSuffix ".testbuild"
+   manifestPlaceholders = [appLabel: "Harbor 1.0 Test"]
+  }
+  minSdk 29
+  targetSdk 36
+  ndk {
+   if (project.hasProperty("harborUniversal")) {
+    abiFilters "arm64-v8a", "armeabi-v7a", "x86", "x86_64"
+   } else if (project.hasProperty("harborPhone")) {
+    abiFilters "arm64-v8a"
+   } else {
+    abiFilters "arm64-v8a", "x86_64"
+   }
+  }
+  versionCode 38
+  versionName "1.0.3"
+  testInstrumentationRunner "dev.harbor.Smoke"
+ }
+ buildTypes {
+  release {
+   minifyEnabled false
+   shrinkResources false
+   if (allSigningSet) {
+    signingConfig signingConfigs.release
+   }
+  }
+ }
+}
+dependencies {
+ implementation "androidx.webkit:webkit:1.12.1"
+ implementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
+}
