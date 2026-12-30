@@ -10,10 +10,10 @@ Harbor Browser is a privacy-focused Android browser with built-in ad and tracker
 
 | APK | Architectures | Approx. Size | Best For |
 |---|---|---:|---|
-| **`Harbor-1.0.4-arm64-v8a-release-unsigned.apk`** | `arm64-v8a` | `23.9 MB` | Most modern Android phones & tablets (smaller download) |
-| **`Harbor-1.0.4-universal-release-unsigned.apk`** | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` | `63.6 MB` | Any Android device or emulator if you're unsure of your CPU architecture |
+| **`Harbor-1.0.4-arm64-v8a-release.apk`** | `arm64-v8a` | `23.9 MB` | Most modern Android phones & tablets (smaller download) |
+| **`Harbor-1.0.4-universal-release.apk`** | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` | `63.6 MB` | Any Android device or emulator if you're unsure of your CPU architecture |
 
-> **Note:** Prebuilt GitHub Release APKs are **unsigned** (`minifyEnabled false`). Android requires signing an APK before installation — sign it locally with `apksigner`, or build directly from source with the `HARBOR_*` signing environment variables below.
+> **Note:** Prebuilt GitHub Release APKs for `v1.0.4` are **signed** (`CN=Harbor Browser`, SHA-256 `e7b834b7ac542cd0dc94676b9cd3f04dc795d0be18fb1771e33f38a793f61344`) and ready to install directly. If you are upgrading from an older debug-signed build, uninstall the debug build first so Android's signature check passes.
 
 ---
 

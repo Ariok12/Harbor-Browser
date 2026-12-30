@@ -21,12 +21,14 @@ Harbor Browser `1.0.4` (`versionCode 39`) integrates the `1e9b705` interface per
 - **Hardened `Rules.type()` (`Rules.java`):** Safely handles `null`/`""`, `blob:`/`data:`, host-only `.mov` URLs (no trailing `/`), and single-scan `?`/`#` handling while keeping bare filenames working.
 - **Browser Back/Forward guards (`BrowserBar.java`):** Kept Back (`‹`) and Forward (`›`) in slots 0–1 of the bottom toolbar (plus swipe right/left), adding tooltips and safe `!home` / `web != null` / `canGoForward()` guards.
 
-## Release Downloads (Unsigned)
+## Release Downloads (Signed)
 
 | File | Architectures | Size | SHA-256 |
 |---|---|---:|---|
-| `Harbor-1.0.4-arm64-v8a-release-unsigned.apk` | `arm64-v8a` | `23.9 MB` (`25,035,956` B) | `2E277FD26C1091B9DB2374B44DFA384D2DE9D1F551C615BCAFBE4848DE2FA6E0` |
-| `Harbor-1.0.4-universal-release-unsigned.apk` | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` | `63.6 MB` (`66,698,222` B) | `806D3C1DD5B033E6EDF87F99DE5F7C99A90A88C172772CB22C81D11B1A01E423` |
+| `Harbor-1.0.4-arm64-v8a-release.apk` | `arm64-v8a` | `23.9 MB` (`25,044,148` B) | `AB786B38875BCBF38E28D0A7F070554E45E63D71F731795B7CEC5364AE574295` |
+| `Harbor-1.0.4-universal-release.apk` | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` | `63.6 MB` (`66,706,414` B) | `EB358225CD62D6A033010A61ADF9695FD12AFDDEA4016D26E2F69161D6152A84` |
+
+- **Signing certificate:** `CN=Harbor Browser` (SHA-256 `e7b834b7ac542cd0dc94676b9cd3f04dc795d0be18fb1771e33f38a793f61344`). Ready to install directly; if upgrading from an older debug-signed build, uninstall the debug build first.
 
 ## Verification
 - `assembleRelease` (`-PharborPhone` and `-PharborUniversal`) + `assembleDebugAndroidTest`: **BUILD SUCCESSFUL**
